@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>El Aprendizaje Digital - OVA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Aislamiento y Resets (Moodle-Proof) */
+        #ova-root {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-sizing: border-box !important;
+            line-height: 1.6 !important;
+            color: #374151 !important; /* Gray-700 */
+            background-color: #f9fafb !important; /* Gray-50 */
+        }
+        #ova-root * {
+            box-sizing: border-box !important;
+        }
+
+        /* Estilos del Asistente y TTS */
+        @keyframes pulse-orange {
+            0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.7) !important; }
+            70% { box-shadow: 0 0 0 15px rgba(249, 115, 22, 0) !important; }
+            100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0) !important; }
+        }
+        #ova-root .speaking-pulse {
+            animation: pulse-orange 1.5s infinite !important;
+        }
+        
+        @keyframes eq {
+            0% { height: 4px; }
+            50% { height: 20px; }
+            100% { height: 4px; }
+        }
+        #ova-root .eq-bar {
+            width: 4px;
+            background: #f97316; /* Naranja */
+            border-radius: 2px;
+            animation: eq 0.8s infinite ease-in-out;
+            display: none;
+        }
+        #ova-root .speaking-eq .eq-bar { display: block; }
+        #ova-root .eq-bar:nth-child(1) { animation-delay: 0s; }
+        #ova-root .eq-bar:nth-child(2) { animation-delay: 0.2s; }
+        #ova-root .eq-bar:nth-child(3) { animation-delay: 0.4s; }
+        #ova-root .eq-bar:nth-child(4) { animation-delay: 0.1s; }
+        #ova-root .eq-bar:nth-child(5) { animation-delay: 0.3s; }
+
+        /* Efectos de Revelación Progresiva */
+        #ova-root .reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s ease-out;
+        }
+        #ova-root .reveal.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Tarjetas Flip (Evaluación/Reflexión) */
+        #ova-root .flip-card {
+            perspective: 1000px;
+            height: 200px;
+        }
+        #ova-root .flip-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        #ova-root .flip-card:hover .flip-card-inner {
+            transform: rotateY(180deg);
+        }
+        #ova-root .flip-card-front, #ova-root .flip-card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+        #ova-root .flip-card-front {
+            background-color: #ea580c; /* Naranja Central (orange-600) */
+            color: white;
+        }
+        #ova-root .flip-card-back {
+            background-color: #fb923c; /* Naranja Acento */
+            color: #7c2d12;
+            transform: rotateY(180deg);
+        }
+
+        /* Acordeón */
+        #ova-root .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+
+        /* CSS Grid responsivo */
+        #ova-root .map-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ova-root" class="w-full flex flex-col md:flex-row h-screen overflow-hidden">
+    
+    <!-- Barra lateral izquierda: Asistente Virtual -->
+    <aside class="w-full md:w-1/4 bg-white border-r border-orange-200 shadow-lg flex flex-col z-20 flex-shrink-0 h-auto md:h-full overflow-y-auto">
+        <div class="p-6 flex flex-col items-center bg-orange-50/50 flex-grow">
+            <h2 class="text-xl font-bold text-orange-900 mb-6 flex items-center gap-2">
+                <i data-lucide="bot" class="text-orange-600"></i> Guía IA
+            </h2>
+            
+            <!-- Avatar y Estado -->
+            <div class="relative w-32 h-32 mb-4 rounded-full bg-orange-100 flex items-center justify-center border-4 border-white shadow-md">
+                <img id="avatar-img" src="https://i.ibb.co/4ny1SVQ7/asistente.png" alt="Asistente Virtual" class="w-full h-full object-cover rounded-full z-10 transition-all">
+                <div id="avatar-pulse" class="absolute inset-0 rounded-full z-0 pointer-events-none"></div>
+            </div>
+            
+            <!-- Ecualizador -->
+            <div class="h-6 flex items-center gap-1 mb-6" id="audio-eq">
+                <div class="eq-bar"></div>
+                <div class="eq-bar"></div>
+                <div class="eq-bar"></div>
+                <div class="eq-bar"></div>
+                <div class="eq-bar"></div>
+            </div>
+
+            <!-- Controles TTS -->
+            <div class="w-full space-y-4">
+                <div class="text-sm text-gray-500 mb-1 font-semibold">Seleccionar Voz:</div>
+                <select id="voiceSelect" class="w-full p-2 border border-orange-300 rounded bg-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 mb-4 text-orange-900">
+                    <option>Cargando voces...</option>
+                </select>
+
+                <div class="grid grid-cols-1 gap-2">
+                    <button onclick="controlTTS('resumen')" class="w-full py-2 px-4 bg-orange-600 hover:bg-orange-700 text-white rounded shadow transition flex items-center justify-center gap-2">
+                        <i data-lucide="file-text" class="w-4 h-4"></i> Resumen
+                    </button>
+                    <button onclick="controlTTS('lectura')" class="w-full py-2 px-4 bg-orange-800 hover:bg-orange-900 text-white rounded shadow transition flex items-center justify-center gap-2">
+                        <i data-lucide="book-open" class="w-4 h-4"></i> Lectura
+                    </button>
+                    <button onclick="controlTTS('detener')" class="w-full py-2 px-4 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded transition border border-gray-300 flex items-center justify-center gap-2 mt-2">
+                        <i data-lucide="square" class="w-4 h-4"></i> Detener
+                    </button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <main class="w-full md:w-3/4 flex flex-col h-full bg-[#f9fafb]">
+        
+        <!-- Navbar Superior Desktop/Mobile -->
+        <nav class="bg-orange-600 shadow-md z-10 flex-shrink-0">
+            <div class="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="text-white font-bold text-lg flex items-center gap-2">
+                    <i data-lucide="monitor-smartphone" class="text-orange-200"></i>
+                    El Aprendizaje Digital
+                </div>
+                <!-- Menú -->
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="navigate('inicio')" id="btn-inicio" class="nav-btn px-4 py-2 text-sm font-medium border border-white/30 rounded-lg text-white hover:bg-white/10 hover:shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">Inicio</button>
+                    <button onclick="navigate('teoria')" id="btn-teoria" class="nav-btn px-4 py-2 text-sm font-medium border border-white/30 rounded-lg text-white hover:bg-white/10 hover:shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">Teoría</button>
+                    <button onclick="navigate('mapa')" id="btn-mapa" class="nav-btn px-4 py-2 text-sm font-medium border border-white/30 rounded-lg text-white hover:bg-white/10 hover:shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">Mapa</button>
+                    <button onclick="navigate('evaluacion')" id="btn-evaluacion" class="nav-btn px-4 py-2 text-sm font-medium border border-white/30 rounded-lg text-white hover:bg-white/10 hover:shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">Evaluación</button>
+                    <button onclick="navigate('reflexion')" id="btn-reflexion" class="nav-btn px-4 py-2 text-sm font-medium border border-white/30 rounded-lg text-white hover:bg-white/10 hover:shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">Reflexión</button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Contenedor de Secciones -->
+        <div class="p-6 md:p-10 flex-grow overflow-y-auto bg-gray-50 text-[#374151]">
+            
+            <!-- SECCIÓN: INICIO -->
+            <section id="sec-inicio" class="content-section">
+                <h1 class="text-3xl font-extrabold text-orange-900 border-b-4 border-orange-400 pb-2 mb-6 inline-block reveal">1. El Cambio de Paradigma</h1>
+                <div class="bg-white rounded-lg p-6 shadow-sm border border-gray-200 text-lg mb-8 reveal">
+                    <p class="mb-4">
+                        La transición hacia la era digital representa un cambio profundo y estructural, comparable con la electrificación masiva ocurrida durante el siglo XIX. De acuerdo con el análisis de John Seely Brown (reseñado por Rollin Kent), Internet no es simplemente una herramienta adicional, sino un medio verdaderamente transformativo que altera fundamentalmente nuestros entornos de trabajo, nuestras vidas cotidianas y, sobre todo, nuestras dinámicas de aprendizaje. A diferencia de los medios de comunicación tradicionales con los que crecimos, como los libros o la televisión, que son estrictamente unidireccionales (envían contenido hacia nosotros sin posibilidad de respuesta), la World Wide Web se caracteriza por su naturaleza eminentemente bidireccional. En este nuevo ecosistema, los usuarios actúan simultáneamente como receptores pasivos y transmisores activos, rompiendo el monopolio de la información.
+                    </p>
+                    <p>
+                        Además, este entorno aprovecha la noción de las "inteligencias múltiples". Mientras que la máquina de escribir y el modelo escolar tradicional glorificaban un tipo específico de inteligencia textual y lineal, el panorama digital premia y fomenta un rico mosaico de capacidades cognitivas: la inteligencia abstracta, visual, musical y sociopersonal. La juventud actual, que crece inmersa en lo digital, multiprocesa información constantemente. Este comportamiento, a menudo malinterpretado por los adultos como falta de concentración, resulta ser altamente funcional para los ritmos actuales. El concepto de "alfabetismo" ha evolucionado: hoy implica saber navegar de forma crítica en inmensos océanos de información, operando como "bibliotecarios" perspicaces frente al caos documental.
+                    </p>
+                </div>
+
+                <!-- Interactivo: Acordeón -->
+                <h3 class="text-xl font-bold text-orange-800 mb-4 reveal">Conceptos Clave Iniciales:</h3>
+                <div class="space-y-3 reveal">
+                    <div class="border border-orange-200 rounded-lg bg-white">
+                        <button class="w-full text-left p-4 font-semibold text-orange-900 focus:outline-none flex justify-between items-center bg-orange-50/50 hover:bg-orange-100/50 transition-colors rounded-lg" onclick="toggleAccordion(this)">
+                            Bidireccionalidad del Medio
+                            <i data-lucide="chevron-down" class="text-orange-600 transition-transform"></i>
+                        </button>
+                        <div class="accordion-content">
+                            <p class="p-4 border-t border-orange-100 text-gray-600">A diferencia de la TV o el libro (unidireccionales), Internet permite al usuario ser simultáneamente consumidor y creador de contenidos, democratizando la emisión de información.</p>
+                        </div>
+                    </div>
+                    <div class="border border-orange-200 rounded-lg bg-white">
+                        <button class="w-full text-left p-4 font-semibold text-orange-900 focus:outline-none flex justify-between items-center bg-orange-50/50 hover:bg-orange-100/50 transition-colors rounded-lg" onclick="toggleAccordion(this)">
+                            Inteligencias Múltiples
+                            <i data-lucide="chevron-down" class="text-orange-600 transition-transform"></i>
+                        </button>
+                        <div class="accordion-content">
+                            <p class="p-4 border-t border-orange-100 text-gray-600">El medio digital va más allá de premiar solo la inteligencia lingüística/textual. Fomenta el uso armónico de aptitudes visuales, auditivas, espaciales e interpersonales en la construcción del saber.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN: TEORÍA -->
+            <section id="sec-teoria" class="content-section hidden">
+                <h1 class="text-3xl font-extrabold text-orange-900 border-b-4 border-orange-400 pb-2 mb-6 inline-block reveal">2. Bricolage y Conocimiento Tácito</h1>
+                <div class="bg-white rounded-lg p-6 shadow-sm border border-gray-200 text-lg mb-8 reveal">
+                    <p class="mb-4">
+                        Un pilar fundamental para comprender el aprendizaje digital radica en el abandono del aprendizaje puramente deductivo y la adopción del aprendizaje basado en el descubrimiento, específicamente mediante el "bricolage". A diferencia de la instrucción escolar tradicional (basada en la autoridad y la transmisión vertical), los jóvenes alfabetizados digitalmente aprenden mediante la acción y la exploración directa. El término bricolage, popularizado por Claude Lévi-Strauss, describe la aplicación creativa y pragmática de objetos y herramientas disponibles en el momento para resolver problemas concretos. Ante un nuevo software, la juventud no memoriza un manual; experimenta, observa in situ y aprende sobre la marcha, demostrando un fuerte "sesgo hacia la acción".
+                    </p>
+                    <p>
+                        Para entender el impacto de esto, es imperativo diferenciar entre las dos dimensiones del conocimiento: el conocimiento explícito (el "saber qué", los conceptos abstractos documentados) y el conocimiento tácito (el "saber cómo", las destrezas arraigadas en la práctica). La educación tradicional sobrevalora lo explícito, pero la verdadera experticia reside en lo tácito. El célebre estudio antropológico sobre los técnicos de Xerox reveló que la capacitación formal fracasaba; el conocimiento real para reparar máquinas se transmitía a través de relatos informales y narrativas compartidas entre pares. Esta es la esencia de la "inteligencia distribuida": el aprendizaje profundo rara vez ocurre en aislamiento dentro de una mente individual, sino que emerge del tejido social, de la participación activa dentro de "comunidades de practicantes" unidas por retos comunes y resolución colaborativa.
+                    </p>
+                </div>
+
+                <!-- Interactivo: Pestañas (Tabs) -->
+                <div class="w-full reveal bg-white rounded-lg border border-orange-200 overflow-hidden shadow-sm">
+                    <div class="flex border-b border-orange-200 bg-orange-50">
+                        <button class="flex-1 py-3 px-4 text-center font-bold text-orange-900 border-b-2 border-orange-600 bg-white focus:outline-none transition-colors tab-btn" onclick="openTab(event, 'tab-explicito')">Conocimiento Explícito</button>
+                        <button class="flex-1 py-3 px-4 text-center font-semibold text-orange-700 border-b-2 border-transparent hover:bg-orange-100/50 focus:outline-none transition-colors tab-btn" onclick="openTab(event, 'tab-tacito')">Conocimiento Tácito</button>
+                        <button class="flex-1 py-3 px-4 text-center font-semibold text-orange-700 border-b-2 border-transparent hover:bg-orange-100/50 focus:outline-none transition-colors tab-btn" onclick="openTab(event, 'tab-bricolage')">Bricolage Digital</button>
+                    </div>
+                    <div class="p-6">
+                        <div id="tab-explicito" class="tab-content block">
+                            <h4 class="text-xl font-bold text-orange-800 mb-2 flex items-center gap-2"><i data-lucide="book" class="text-orange-500"></i> El "Saber Qué"</h4>
+                            <p class="text-gray-600">Es el conocimiento formal, estructurado y deductivo. Incluye conceptos, marcos teóricos y manuales. Tradicionalmente es el foco único de las escuelas, pero resulta insuficiente para dominar una profesión o habilidad práctica compleja en el mundo real.</p>
+                        </div>
+                        <div id="tab-tacito" class="tab-content hidden">
+                            <h4 class="text-xl font-bold text-orange-800 mb-2 flex items-center gap-2"><i data-lucide="hammer" class="text-orange-500"></i> El "Saber Cómo"</h4>
+                            <p class="text-gray-600">Representa la experiencia arraigada en la práctica. Se adquiere mediante la socialización, las "historias de guerra" (narrativas de cómo resolvieron un problema) y el trabajo codo a codo en una comunidad de practicantes. Es la clave del éxito en entornos laborales modernos.</p>
+                        </div>
+                        <div id="tab-bricolage" class="tab-content hidden">
+                            <h4 class="text-xl font-bold text-orange-800 mb-2 flex items-center gap-2"><i data-lucide="blocks" class="text-orange-500"></i> Ensayo, Error y Creación</h4>
+                            <p class="text-gray-600">Es la apropiación de herramientas para usos personales y la resolución empírica de problemas. Requiere un excelente "juicio crítico" para filtrar información relevante en medio de la sobrecarga de Internet, validando fuentes mediante la práctica inmediata.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN: MAPA -->
+            <section id="sec-mapa" class="content-section hidden">
+                <h1 class="text-3xl font-extrabold text-orange-900 border-b-4 border-orange-400 pb-2 mb-6 inline-block reveal">3. La Ecología del Aprendizaje</h1>
+                <div class="bg-white rounded-lg p-6 shadow-sm border border-gray-200 text-lg mb-8 reveal">
+                    <p class="mb-4">
+                        Para estructurar e integrar estos conceptos transformadores, surge la imperiosa necesidad de conceptualizar una "Ecología de Aprendizaje". En las ciencias naturales, una ecología es un sistema inherentemente abierto, altamente complejo y adaptativo, conformado por innumerables elementos interdependientes y dinámicos. Llevado al ámbito formativo y digital, este concepto sugiere un ecosistema vivo donde diversas comunidades de practicantes se entrelazan motivadas por intereses profesionales o personales en común. La fortaleza de este ecosistema radica en su interacción incesante; propicia una polinización cruzada de ideas donde las narrativas prácticas (el conocimiento tácito de la experiencia diaria) y los conceptos estructurados (el conocimiento explícito) se amalgaman, creando recursos compartidos que evolucionan constantemente.
+                    </p>
+                    <p>
+                        Si sometemos a nuestra escuela convencional bajo la lupa de este modelo ecológico, la evidencia es desalentadora: encontramos un entorno frecuentemente estéril, rígido, con escasa diversidad de actores y una resistencia sistemática al cambio, basado en el monólogo docente. En contraposición radical, las redes digitales actuales permiten constituir poderosas comunidades de conocimiento autogestionarias. Los jóvenes operan fluidamente en estas ecologías abiertas mucho antes de pisar un aula, navegando entre foros, tutoriales en video y juegos colaborativos, forjando sentido de forma social in situ. El reto magno para la pedagogía moderna radica en diseñar puentes arquitectónicos que conecten el aula con estas ecologías externas, permitiendo que la inteligencia colectiva del tejido social fluya y nutra los currículos, derribando definitivamente los muros institucionales del conocimiento exclusivo.
+                    </p>
+                </div>
+
+                <!-- Interactivo: Mapa Conceptual CSS Grid -->
+                <h3 class="text-xl font-bold text-orange-800 mb-4 text-center reveal">Estructura del Ecosistema</h3>
+                <div class="map-grid reveal">
+                    <!-- Nodo 1 -->
+                    <div class="bg-white border-2 border-orange-500 rounded-xl p-5 text-center shadow-lg hover:shadow-orange-200/50 transition-all transform hover:-translate-y-1">
+                        <div class="w-16 h-16 mx-auto bg-orange-100 rounded-full flex items-center justify-center mb-3">
+                            <i data-lucide="user-cog" class="text-orange-600 w-8 h-8"></i>
+                        </div>
+                        <h4 class="font-bold text-orange-900 text-lg">El Bricoleur</h4>
+                        <p class="text-sm text-gray-600 mt-2">Individuo con sesgo hacia la acción. Aprende descubriendo, multiprocesando y aplicando juicios críticos in situ.</p>
+                    </div>
+                    <!-- Nodo 2 -->
+                    <div class="bg-white border-2 border-[#fb923c] rounded-xl p-5 text-center shadow-lg hover:shadow-orange-200/50 transition-all transform hover:-translate-y-1 relative">
+                        <div class="w-16 h-16 mx-auto bg-orange-50 rounded-full flex items-center justify-center mb-3">
+                            <i data-lucide="users" class="text-[#fb923c] w-8 h-8"></i>
+                        </div>
+                        <h4 class="font-bold text-orange-900 text-lg">Comunidades Prácticas</h4>
+                        <p class="text-sm text-gray-600 mt-2">Grupos entrelazados que comparten problemas, generan narrativas y socializan el conocimiento tácito.</p>
+                        <!-- Conectores visuales ocultos en móvil, visibles en desktop si se altera el grid -->
+                    </div>
+                    <!-- Nodo 3 -->
+                    <div class="bg-orange-600 border-2 border-orange-600 rounded-xl p-5 text-center shadow-lg hover:shadow-orange-700/50 transition-all transform hover:-translate-y-1">
+                        <div class="w-16 h-16 mx-auto bg-white/10 rounded-full flex items-center justify-center mb-3">
+                            <i data-lucide="globe-2" class="text-orange-200 w-8 h-8"></i>
+                        </div>
+                        <h4 class="font-bold text-white text-lg">Ecología Global</h4>
+                        <p class="text-sm text-orange-100 mt-2">El sistema macro adaptativo mediado por Internet, donde ocurre la polinización cruzada y el aprendizaje distribuido.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN: EVALUACIÓN -->
+            <section id="sec-evaluacion" class="content-section hidden">
+                <h1 class="text-3xl font-extrabold text-orange-900 border-b-4 border-orange-400 pb-2 mb-6 inline-block reveal">4. Comprobación de Conceptos</h1>
+                <div class="bg-white rounded-lg p-6 shadow-sm border border-gray-200 text-lg mb-8 reveal">
+                    <p class="mb-4">
+                        Evaluar nuestra inmersión en el paradigma del aprendizaje digital demanda trascender la mera memorización de fechas o autores; requiere una reflexión crítica sobre los desplazamientos epistemológicos que propone el análisis de Brown. La siguiente autoevaluación está meticulosamente diseñada para confrontar tu grado de asimilación de las transformaciones fundamentales en la cognición y en la gestión del conocimiento. Abordaremos escenarios que desafían la visión tradicional de la escuela, forzando a discernir entre las dinámicas obsoletas de la instrucción unidireccional y las emergentes habilidades sociodigitales.
+                    </p>
+                    <p>
+                        Examinaremos tu capacidad para distinguir, por ejemplo, cómo la naturaleza bidireccional de la web altera la alfabetización, exigiendo aptitudes equiparables a las de un curador de información en lugar de un simple decodificador de textos. Asimismo, se pondrá a prueba tu entendimiento sobre el rol vital del conocimiento tácito y las comunidades de practicantes frente a la ilusión de la suficiencia del conocimiento explícito dictado. El objetivo principal de este ejercicio no es calificar con rigor punitivo, sino evidenciar si logras visualizar cómo estas sólidas teorías exigen desmantelar los modelos pedagógicos del pasado. Analiza con detenimiento cada premisa e identifica las respuestas que reflejen fidedignamente el espíritu de la ecología de aprendizaje descrita.
+                    </p>
+                </div>
+
+                <!-- Interactivo: Test DOM -->
+                <div class="bg-orange-50 p-6 rounded-xl border border-orange-200 reveal">
+                    <div id="quiz-container" class="space-y-6">
+                        <!-- Q1 -->
+                        <div class="quiz-question bg-white p-4 rounded-lg shadow-sm">
+                            <h4 class="font-bold text-orange-900 mb-3">1. Según el texto, ¿qué característica diferencial tiene Internet respecto a medios como la TV o los libros?</h4>
+                            <div class="space-y-2">
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q1" value="wrong" class="form-radio text-orange-600"> Es exclusivamente textual y requiere máquina de escribir.
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q1" value="correct" class="form-radio text-orange-600"> Es bidireccional; el usuario es simultáneamente receptor y transmisor.
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q1" value="wrong" class="form-radio text-orange-600"> Disminuye el rango de atención funcional de los jóvenes.
+                                </label>
+                            </div>
+                        </div>
+                        <!-- Q2 -->
+                        <div class="quiz-question bg-white p-4 rounded-lg shadow-sm">
+                            <h4 class="font-bold text-orange-900 mb-3">2. ¿En qué consiste el "conocimiento tácito" revelado por los técnicos de Xerox?</h4>
+                            <div class="space-y-2">
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q2" value="wrong" class="form-radio text-orange-600"> Son los manuales explícitos elaborados por la gerencia.
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q2" value="wrong" class="form-radio text-orange-600"> El conocimiento memorizado en las aulas universitarias.
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q2" value="correct" class="form-radio text-orange-600"> El "saber cómo" manifestado a través de narrativas y ayuda entre pares.
+                                </label>
+                            </div>
+                        </div>
+                        <!-- Q3 -->
+                        <div class="quiz-question bg-white p-4 rounded-lg shadow-sm">
+                            <h4 class="font-bold text-orange-900 mb-3">3. El concepto antropológico de "bricolage" hace referencia a:</h4>
+                            <div class="space-y-2">
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q3" value="correct" class="form-radio text-orange-600"> Explorar herramientas in situ y aprender mediante el ensayo y error pragmático.
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q3" value="wrong" class="form-radio text-orange-600"> Leer deductivamente los conceptos antes de encender un aparato.
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer p-2 hover:bg-orange-50 rounded">
+                                    <input type="radio" name="q3" value="wrong" class="form-radio text-orange-600"> Un proceso estrictamente individual sin interacción con la comunidad.
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <button onclick="checkQuiz()" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-lg shadow transition-colors">
+                            Validar Respuestas
+                        </button>
+                        
+                        <div id="quiz-feedback" class="hidden p-4 rounded-lg font-bold text-center"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN: REFLEXIÓN -->
+            <section id="sec-reflexion" class="content-section hidden">
+                <h1 class="text-3xl font-extrabold text-orange-900 border-b-4 border-orange-400 pb-2 mb-6 inline-block reveal">5. Conclusiones y Práctica</h1>
+                <div class="bg-white rounded-lg p-6 shadow-sm border border-gray-200 text-lg mb-8 reveal">
+                    <p class="mb-4">
+                        Las repercusiones tangibles de esta profunda transformación digital sobre la estructura educativa contemporánea son insoslayables y exigen una respuesta inmediata. Como lúcidamente advierte Rollin Kent en su revisión, nuestro andamiaje educativo y sistémico tradicional está siendo desbordado rápidamente por un tsunami de realidades tecnológicas y reconfiguraciones sociales. Resulta insostenible continuar amparando el sofisma de que la institución escolar posee el monopolio, o tan siquiera la primacía absoluta, como el sitio predilecto de producción y circulación del conocimiento social. El mundo laboral y los entornos cotidianos, propulsados por gigantescas redes digitales, engendran colosales volúmenes de conocimiento tácito de altísimo valor a través de vibrantes comunidades de práctica.
+                    </p>
+                    <p>
+                        Por consiguiente, el flujo de la erudición debe mutar hacia una verdadera bidireccionalidad: el conocimiento no solo debe irradiar desde la torre de marfil de la universidad hacia el mundo empresarial, sino fluir prolíficamente en sentido inverso, nutriendo las aulas con las dinámicas resolutivas de la realidad. Asumir este axioma obliga a los educadores a deponer la obsoleta y arrogante pretensión de ser los emisores únicos y magistrales de verdades formales. Deben reconvertirse en ágiles arquitectos de medios sociocognitivos, gestores que faciliten las condiciones idóneas para el aprendizaje. La tecnología en sí misma carece de magia redentora; su verdadero e inmenso poder estriba en su formidable capacidad vinculante. Al abrazar la inteligencia distribuida, el bricolage y la apertura radical, transmutaremos nuestras escuelas en auténticas ecologías dinámicas, preparando mentes resilientes.
+                    </p>
+                </div>
+
+                <!-- Interactivo: Tarjetas Flip -->
+                <h3 class="text-xl font-bold text-orange-800 mb-4 reveal">Implicaciones Ético-Prácticas</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 reveal">
+                    <div class="flip-card">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front shadow-lg">
+                                <h3 class="text-xl font-bold flex items-center gap-2">
+                                    <i data-lucide="graduation-cap"></i> Rol del Educador
+                                </h3>
+                            </div>
+                            <div class="flip-card-back shadow-lg p-4 flex-col text-sm">
+                                <i data-lucide="arrow-right-left" class="mb-2"></i>
+                                <p>Ceder el monopolio del saber. Transformarse de "transmisor de información" a "arquitecto de entornos ecológicos de aprendizaje colaborativo".</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flip-card">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front shadow-lg">
+                                <h3 class="text-xl font-bold flex items-center gap-2">
+                                    <i data-lucide="network"></i> La Institución
+                                </h3>
+                            </div>
+                            <div class="flip-card-back shadow-lg p-4 flex-col text-sm">
+                                <i data-lucide="door-open" class="mb-2"></i>
+                                <p>Las escuelas deben derribar sus muros. Validar y capitalizar el conocimiento tácito generado en empresas y redes informales fuera del currículo.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+</div>
+
+<script>
+    // -------------------------------------------------------------
+    // INICIALIZACIÓN DE ICONOS LUCIDE
+    // -------------------------------------------------------------
+    lucide.createIcons();
+
+    // -------------------------------------------------------------
+    // LÓGICA DE NAVEGACIÓN Y REVELACIÓN
+    // -------------------------------------------------------------
+    const sections = ['inicio', 'teoria', 'mapa', 'evaluacion', 'reflexion'];
+    let currentSectionId = 'inicio';
+
+    function navigate(targetId) {
+        currentSectionId = targetId;
+        
+        // Ocultar todo y resetear botones
+        sections.forEach(id => {
+            document.getElementById(`sec-${id}`).classList.add('hidden');
+            let btn = document.getElementById(`btn-${id}`);
+            btn.classList.remove('bg-white', 'text-orange-600', 'shadow-[0_0_15px_rgba(255,255,255,0.6)]');
+            btn.classList.add('text-white');
+        });
+
+        // Mostrar target y activar botón (Estilo: Blanco sólido con texto naranja)
+        document.getElementById(`sec-${targetId}`).classList.remove('hidden');
+        let targetBtn = document.getElementById(`btn-${targetId}`);
+        targetBtn.classList.remove('text-white', 'hover:bg-white/10');
+        targetBtn.classList.add('bg-white', 'text-orange-600', 'shadow-[0_0_15px_rgba(255,255,255,0.6)]');
+
+        // Disparar animaciones Reveal en la sección activa
+        setTimeout(() => triggerReveal(), 50);
+        
+        // Detener audio al cambiar de sección
+        stopSpeak();
+    }
+
+    function triggerReveal() {
+        const reveals = document.querySelectorAll(`#sec-${currentSectionId} .reveal`);
+        reveals.forEach((el, index) => {
+            el.classList.remove('active');
+            setTimeout(() => {
+                el.classList.add('active');
+            }, index * 150); // Cascada
+        });
+    }
+
+    // -------------------------------------------------------------
+    // LÓGICA COMPONENTES INTERACTIVOS
+    // -------------------------------------------------------------
+    function toggleAccordion(btn) {
+        const content = btn.nextElementSibling;
+        const icon = btn.querySelector('i');
+        if (content.style.maxHeight) {
+            content.style.maxHeight = null;
+            icon.style.transform = 'rotate(0deg)';
+        } else {
+            content.style.maxHeight = content.scrollHeight + "px";
+            icon.style.transform = 'rotate(180deg)';
+        }
+    }
+
+    function openTab(evt, tabId) {
+        // Ocultar todos los contenidos de las tabs
+        const tabContents = document.querySelectorAll('#sec-teoria .tab-content');
+        tabContents.forEach(tab => tab.classList.replace('block', 'hidden'));
+
+        // Resetear estilos de todos los botones de tabs
+        const tabBtns = document.querySelectorAll('#sec-teoria .tab-btn');
+        tabBtns.forEach(btn => {
+            btn.classList.remove('border-orange-600', 'text-orange-900', 'bg-white');
+            btn.classList.add('border-transparent', 'text-orange-700');
+        });
+
+        // Mostrar tab seleccionada y aplicar estilos activos
+        document.getElementById(tabId).classList.replace('hidden', 'block');
+        evt.currentTarget.classList.remove('border-transparent', 'text-orange-700');
+        evt.currentTarget.classList.add('border-orange-600', 'text-orange-900', 'bg-white');
+    }
+
+    function checkQuiz() {
+        const totalQuestions = 3;
+        let score = 0;
+        
+        for (let i = 1; i <= totalQuestions; i++) {
+            const selected = document.querySelector(`input[name="q${i}"]:checked`);
+            if (selected && selected.value === 'correct') {
+                score++;
+            }
+        }
+
+        const feedbackDiv = document.getElementById('quiz-feedback');
+        feedbackDiv.classList.remove('hidden', 'bg-green-100', 'text-green-800', 'bg-red-100', 'text-red-800', 'bg-yellow-100', 'text-yellow-800');
+        
+        if (score === 3) {
+            feedbackDiv.textContent = '¡Excelente! Comprendes a la perfección el nuevo paradigma ecológico de aprendizaje.';
+            feedbackDiv.classList.add('bg-green-100', 'text-green-800');
+        } else if (score === 2) {
+            feedbackDiv.textContent = 'Buen trabajo. Has captado la mayoría de los conceptos. Revisa las áreas de duda.';
+            feedbackDiv.classList.add('bg-yellow-100', 'text-yellow-800');
+        } else {
+            feedbackDiv.textContent = 'Parece que necesitas repasar. Te sugerimos volver a las secciones de Teoría y Mapa.';
+            feedbackDiv.classList.add('bg-red-100', 'text-red-800');
+        }
+    }
+
+    // -------------------------------------------------------------
+    // LÓGICA DEL MOTOR TEXT-TO-SPEECH (TTS) AVANZADO
+    // -------------------------------------------------------------
+    let synth = window.speechSynthesis;
+    let availableVoices = [];
+
+    const summaries = {
+        'inicio': 'Resumen de Inicio: El texto destaca que Internet transforma la vida como lo hizo la electricidad. Es un medio bidireccional que promueve inteligencias múltiples. La juventud multiprocesa y navega descubriendo, demandando una evolución del alfabetismo.',
+        'teoria': 'Resumen de Teoría: Se contrapone el conocimiento explícito escolar al conocimiento tácito práctico. Los jóvenes aprenden vía bricolage: actuando y explorando in situ. Las comunidades de practicantes son fundamentales para desarrollar el saber cómo, generando inteligencia distribuida.',
+        'mapa': 'Resumen del Mapa: El aprendizaje es una ecología: un sistema dinámico y abierto de comunidades. Frente a la escuela rígida, Internet facilita redes autogestionarias. El reto educativo es vincular las aulas con estas comunidades para potenciar el conocimiento.',
+        'evaluacion': 'Resumen de Evaluación: La comprensión del texto exige dejar la memorización para reflexionar analíticamente. Se debe distinguir entre enseñanza unidireccional antigua y aprendizaje mediado por bricolage social, reconociendo el valor del ensayo, error y la inteligencia comunitaria.',
+        'reflexion': 'Resumen de Reflexión: Concluimos que la escuela perdió el monopolio del saber. El educador debe ceder el control y orquestar ecologías de aprendizaje cooperativas. Se requiere abrir la academia al conocimiento tácito del mundo laboral impulsado por lo digital.'
+    };
+
+    const fullTexts = {
+        'inicio': document.querySelector('#sec-inicio > div.bg-white').innerText,
+        'teoria': document.querySelector('#sec-teoria > div.bg-white').innerText,
+        'mapa': document.querySelector('#sec-mapa > div.bg-white').innerText,
+        'evaluacion': document.querySelector('#sec-evaluacion > div.bg-white').innerText,
+        'reflexion': document.querySelector('#sec-reflexion > div.bg-white').innerText
+    };
+
+    function populateVoiceList() {
+        if (typeof synth === 'undefined') return;
+        
+        let allVoices = synth.getVoices();
+        // Filtrar solo español
+        availableVoices = allVoices.filter(v => v.lang.startsWith('es'));
+        
+        // Priorizar voces de Google
+        availableVoices.sort((a, b) => {
+            let aIsGoogle = a.name.toLowerCase().includes('google');
+            let bIsGoogle = b.name.toLowerCase().includes('google');
+            if (aIsGoogle && !bIsGoogle) return -1;
+            if (!aIsGoogle && bIsGoogle) return 1;
+            return 0;
+        });
+
+        // Tomar solo las 2 primeras para la UI
+        let topVoices = availableVoices.slice(0, 2);
+        let voiceSelect = document.getElementById('voiceSelect');
+        
+        if(topVoices.length > 0) {
+            voiceSelect.innerHTML = '';
+            topVoices.forEach((v) => {
+                let option = document.createElement('option');
+                option.textContent = `${v.name} (${v.lang})`;
+                option.setAttribute('data-name', v.name);
+                voiceSelect.appendChild(option);
+            });
+        } else {
+            voiceSelect.innerHTML = '<option>Voces en español no disponibles</option>';
+        }
+    }
+
+    if (speechSynthesis.onvoiceschanged !== undefined) {
+        speechSynthesis.onvoiceschanged = populateVoiceList;
+    }
+    // Carga inicial de contingencia (Safari/Chrome a veces lo necesitan)
+    setTimeout(populateVoiceList, 500);
+
+    function toggleSpeakingVisuals(isSpeaking) {
+        const pulse = document.getElementById('avatar-pulse');
+        const eq = document.getElementById('audio-eq');
+        
+        if (isSpeaking) {
+            pulse.classList.add('speaking-pulse');
+            eq.classList.add('speaking-eq');
+        } else {
+            pulse.classList.remove('speaking-pulse');
+            eq.classList.remove('speaking-eq');
+        }
+    }
+
+    function controlTTS(action) {
+        synth.cancel(); // Siempre detener cualquier habla previa
+        toggleSpeakingVisuals(false);
+
+        if (action === 'detener') return;
+
+        let textToSpeak = action === 'resumen' ? summaries[currentSectionId] : fullTexts[currentSectionId];
+        if (!textToSpeak) return;
+
+        let utterThis = new SpeechSynthesisUtterance(textToSpeak);
+        let selectEl = document.getElementById('voiceSelect');
+        
+        if (selectEl.selectedOptions && selectEl.selectedOptions.length > 0) {
+            let selectedName = selectEl.selectedOptions[0].getAttribute('data-name');
+            let selectedVoice = availableVoices.find(v => v.name === selectedName);
+            
+            if (selectedVoice) {
+                utterThis.voice = selectedVoice;
+                
+                // Lógica de Velocidad Condicional Estricta
+                if (selectedVoice.lang === 'es-US' && selectedVoice.name.toLowerCase().includes('google')) {
+                    utterThis.rate = 1.2;
+                } else {
+                    utterThis.rate = 1.0;
+                }
+            }
+        }
+
+        utterThis.onstart = () => toggleSpeakingVisuals(true);
+        utterThis.onend = () => toggleSpeakingVisuals(false);
+        utterThis.onerror = () => toggleSpeakingVisuals(false);
+
+        synth.speak(utterThis);
+    }
+
+    function stopSpeak() {
+        controlTTS('detener');
+    }
+
+    // Inicializar visualización DESPUÉS de que todos los componentes (incluyendo TTS) estén definidos
+    navigate('inicio');
+
+</script>
+</body>
+</html>
